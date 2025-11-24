@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:meta/meta.dart';
 import 'package:neoansi/neoansi.dart';
 import 'package:pub_semver/pub_semver.dart';
@@ -287,13 +289,16 @@ Future<FlutterVersion?> getEnvironmentFlutterVersion({
   final git = GitClient.of(scope);
   final flutterConfig = environment.flutter;
   final versionFile = flutterConfig.legacyVersionFile;
+  final versionJsonFile = flutterConfig.cache.versionJsonFile;
   final commit = await git.tryGetCurrentCommitHash(
     repository: flutterConfig.sdkDir,
   );
   if (commit == null) {
     return null;
   }
-  if (!versionFile.existsSync()) {
+
+  Version? version;
+  if (!versionFile.existsSync() && !versionJsonFile.existsSync()) {
     await runOptional(
       scope,
       'querying Flutter version for `${environment.name}`',
@@ -307,11 +312,14 @@ Future<FlutterVersion?> getEnvironmentFlutterVersion({
         );
       },
     );
-  }
-  Version? version;
-  if (versionFile.existsSync()) {
+  } else if (versionFile.existsSync()) {
     version = tryParseVersion(versionFile.readAsStringSync().trim());
+  } else if (versionJsonFile.existsSync()) {
+    final json = jsonDecode(versionJsonFile.readAsStringSync().trim());
+    final flutterVer = json['flutterVersion'] as String?;
+    version = tryParseVersion(flutterVer ?? '');
   }
+
   final branch = await git.getBranch(repository: flutterConfig.sdkDir);
   return FlutterVersion(
     commit: commit,
